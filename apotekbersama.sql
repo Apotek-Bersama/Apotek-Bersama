@@ -128,7 +128,7 @@ CREATE TABLE `prescriptions` (
   `order_id` int(10) UNSIGNED NOT NULL,
   `verified_by` int(10) UNSIGNED DEFAULT NULL,
   `patient_name` varchar(120) NOT NULL,
-  `image_path` varchar(1024) NOT NULL,
+  `image_path` longtext NOT NULL,
   `image_hash` varchar(128) NOT NULL,
   `is_duplicate` tinyint(1) NOT NULL DEFAULT 0,
   `status` enum('pending','approved','rejected') NOT NULL DEFAULT 'pending',
@@ -195,7 +195,7 @@ INSERT INTO `order_items` (`order_item_id`, `order_id`, `product_id`, `quantity`
 (4, 1003, 3, 2, 8000.00);
 
 INSERT INTO `prescriptions` (`prescription_id`, `order_id`, `verified_by`, `patient_name`, `image_path`, `image_hash`, `is_duplicate`, `status`, `rejection_reason`, `verified_at`) VALUES
-(501, 1001, NULL, 'Justin David', 'uploads/resep/resep-dokter.jpg', 'demo-sha256-9a3f88c21d4b01e7f2a01b44c99e1102', 0, 'pending', NULL, NULL);
+(501, 1001, NULL, 'Justin David', '/images/resep-demo.svg', 'demo-sha256-9a3f88c21d4b01e7f2a01b44c99e1102', 0, 'pending', NULL, NULL);
 
 INSERT INTO `payments` (`payment_id`, `order_id`, `amount`, `payment_method`, `status`, `provider_reference`, `paid_at`) VALUES
 (301, 1002, 42000.00, 'QRIS', 'paid', 'QRIS-20261008-1103', '2026-10-08 10:35:00');

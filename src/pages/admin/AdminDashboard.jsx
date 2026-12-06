@@ -495,36 +495,33 @@ export default function AdminDashboard({ onBackToStore }) {
                       </div>
 
                       <div className="space-y-2">
-                        <div className="relative">
-                          {rejectionErrorOrderId === order.order_id && (
-                            <div
-                              role="alert"
-                              className="absolute -top-10 left-0 z-20 rounded-[8px] bg-[#b4232b] px-3 py-1.5 text-[11px] font-semibold text-white shadow-md"
-                            >
-                              Alasan penolakan wajib diisi.
-                              <div className="absolute -bottom-1 left-4 h-2 w-2 rotate-45 bg-[#b4232b]" />
-                            </div>
-                          )}
-                          <input
-                            type="text"
-                            placeholder="Alasan penolakan (wajib jika ditolak)"
-                            value={rejectionReasons[order.order_id] || ''}
-                            onChange={(e) => {
-                              setRejectionReasons({
-                                ...rejectionReasons,
-                                [order.order_id]: e.target.value,
-                              });
-                              if (rejectionErrorOrderId === order.order_id) {
-                                setRejectionErrorOrderId(null);
-                              }
-                            }}
-                            className={`w-full rounded-[10px] border px-3 py-2 text-xs outline-none ${
-                              rejectionErrorOrderId === order.order_id
-                                ? 'border-[#b4232b] bg-[#fff5f5]'
-                                : 'border-[#a8b7cc]'
-                            }`}
-                          />
-                        </div>
+                        {rejectionErrorOrderId === order.order_id && (
+                          <div
+                            role="alert"
+                            className="inline-block rounded-[8px] bg-[#b4232b] px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm"
+                          >
+                            Alasan penolakan wajib diisi.
+                          </div>
+                        )}
+                        <input
+                          type="text"
+                          placeholder="Alasan penolakan (wajib jika ditolak)"
+                          value={rejectionReasons[order.order_id] || ''}
+                          onChange={(e) => {
+                            setRejectionReasons({
+                              ...rejectionReasons,
+                              [order.order_id]: e.target.value,
+                            });
+                            if (rejectionErrorOrderId === order.order_id) {
+                              setRejectionErrorOrderId(null);
+                            }
+                          }}
+                          className={`w-full rounded-[10px] border px-3 py-2 text-xs outline-none ${
+                            rejectionErrorOrderId === order.order_id
+                              ? 'border-[#b4232b] bg-[#fff5f5]'
+                              : 'border-[#a8b7cc]'
+                          }`}
+                        />
                         <div className="flex gap-2">
                           <button
                             type="button"

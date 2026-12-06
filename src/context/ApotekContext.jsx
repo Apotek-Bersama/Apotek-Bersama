@@ -251,18 +251,25 @@ export function ApotekProvider({ children }) {
     setCartItems((prev) => prev.filter((i) => i.cart_item_id !== cartItemId));
   }
 
-  // Cek apakah hash foto resep atau nama pasien pernah dipakai sebelumnya
-  function checkDuplicatePrescription(imageHash, patientName) {
+  // Cek duplikat: foto resep sama persis (imageHash), ATAU nama pasien + tanggal + obat resep sama
+  function checkDuplicatePrescription(imageHash, patientName, rxProductIds = []) {
     if (!imageHash) return false;
     const cleanPatient = (patientName || '').trim().toLowerCase();
-    return orders.some(
-      (order) =>
-        order.prescription &&
-        (order.prescription.image_hash === imageHash ||
-          (cleanPatient &&
-            order.prescription.patient_name.toLowerCase() === cleanPatient &&
-            order.prescription.status !== 'rejected'))
-    );
+    const todayStr = new Date().toDateString();
+
+    return orders.some((order) => {
+      if (!order.prescription || order.prescription.status === 'rejected') return false;
+      if (order.prescription.image_hash === imageHash) return true;
+
+      if (!cleanPatient || rxProductIds.length === 0) return false;
+      const samePatient =
+        order.prescription.patient_name.toLowerCase() === cleanPatient;
+      const sameDate = new Date(order.created_at).toDateString() === todayStr;
+      const sameMedicine = (order.items || []).some((item) =>
+        rxProductIds.includes(item.product_id)
+      );
+      return samePatient && sameDate && sameMedicine;
+    });
   }
 
   // Proses checkout & buat pesanan baru
@@ -319,8 +326,15 @@ export function ApotekProvider({ children }) {
     const shippingFee = 10000; // Ongkir flat Rp10.000
     const total = subtotal + shippingFee;
 
+    const rxProductIds = orderItems
+      .filter((i) => i.is_prescription_required)
+      .map((i) => i.product_id);
     const isDuplicate = hasPrescriptionItem
-      ? checkDuplicatePrescription(prescriptionData.image_hash, prescriptionData.patient_name)
+      ? checkDuplicatePrescription(
+          prescriptionData.image_hash,
+          prescriptionData.patient_name,
+          rxProductIds
+        )
       : false;
 
     const newOrder = {
@@ -367,7 +381,11 @@ export function ApotekProvider({ children }) {
     })
       .then((r) => r.json())
       .then((data) => {
-        if (data.ok && data.order_id) {
+        if (!data.ok) {
+          setDbError(data.message || 'Gagal menyimpan pesanan ke database.');
+          return syncFromBackend();
+        }
+        if (data.order_id) {
           tempToRealOrderIdRef.current.set(newOrder.order_id, data.order_id);
         }
         return syncFromBackend();

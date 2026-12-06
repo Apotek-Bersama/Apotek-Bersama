@@ -13,15 +13,22 @@ export default function CheckoutPage({ onBack, onOrderCreated, onRequireLogin })
     products,
     addresses,
     cartItems,
+    orders,
     checkDuplicatePrescription,
     createOrder,
   } = useApotek();
 
-  const primaryAddr = addresses.find((a) => a.is_primary) || addresses[0];
+  const userAddresses = addresses.filter((a) => a.user_id === currentUser?.user_id);
+  const primaryAddr = userAddresses.find((a) => a.is_primary) || userAddresses[0];
+  const formatAddr = (a) =>
+    `${a.label} - ${a.recipient_name} - ${a.street}, ${a.city}, ${a.province} (${a.phone})`;
+
+  const [selectedAddressId, setSelectedAddressId] = useState(
+    primaryAddr?.address_id || 'manual'
+  );
+  const [showAddressPicker, setShowAddressPicker] = useState(false);
   const [shippingAddress, setShippingAddress] = useState(
-    primaryAddr
-      ? `${primaryAddr.label} • ${primaryAddr.recipient_name} — ${primaryAddr.street}, ${primaryAddr.city}, ${primaryAddr.province} (${primaryAddr.phone})`
-      : ''
+    primaryAddr ? formatAddr(primaryAddr) : ''
   );
 
   // State khusus Obat Wajib Resep
@@ -43,9 +50,10 @@ export default function CheckoutPage({ onBack, onOrderCreated, onRequireLogin })
     }))
     .filter((i) => i.product);
 
-  const hasPrescriptionItem = selectedItems.some(
-    (i) => i.product.is_prescription_required
-  );
+  const rxProductIds = selectedItems
+    .filter((i) => i.product.is_prescription_required)
+    .map((i) => i.product.product_id);
+  const hasPrescriptionItem = rxProductIds.length > 0;
   const subtotal = selectedItems.reduce(
     (sum, i) => sum + i.quantity * i.product.price,
     0
@@ -76,7 +84,9 @@ export default function CheckoutPage({ onBack, onOrderCreated, onRequireLogin })
       setFileName(file.name);
       setImageHash(hash);
       setImageDataUrl(dataUrl);
-      setIsDuplicateWarning(checkDuplicatePrescription(hash, patientName));
+      setIsDuplicateWarning(
+        checkDuplicatePrescription(hash, patientName, rxProductIds)
+      );
     } catch {
       setError('Gagal memproses file foto resep.');
     }
@@ -117,9 +127,31 @@ export default function CheckoutPage({ onBack, onOrderCreated, onRequireLogin })
     }
   }
 
+  if (!currentUser) {
+    return (
+      <div className="mx-auto max-w-md rounded-[20px] border border-[#a8b7cc] bg-white p-7 text-center shadow-xs">
+        <NoticeBox variant="warning" title="Akun Diperlukan">
+          Anda harus masuk atau membuat akun terlebih dahulu sebelum membuat pesanan.
+        </NoticeBox>
+        <button
+          type="button"
+          onClick={onRequireLogin}
+          className="mt-5 w-full cursor-pointer rounded-[14px] bg-[#1555c7] py-3 text-sm font-bold text-white hover:bg-[#1044a3]"
+        >
+          Masuk / Daftar Akun
+        </button>
+      </div>
+    );
+  }
+
   // Tampilan setelah pesanan berhasil dibuat
   if (createdOrder) {
-    const isWaitingRx = createdOrder.status === 'waiting_prescription_check';
+    // Gunakan order terbaru dari state kalau sudah tersinkron dengan MySQL
+    const liveCreatedOrder =
+      orders.find((o) => o.order_id === createdOrder.order_id) ||
+      orders[0] ||
+      createdOrder;
+    const isWaitingRx = liveCreatedOrder.status === 'waiting_prescription_check';
     return (
       <div className="mx-auto max-w-lg rounded-[20px] border border-[#a8b7cc] bg-white p-6 text-center shadow-xs md:p-8">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#e6f4ee] text-[#087a42]">
@@ -127,7 +159,8 @@ export default function CheckoutPage({ onBack, onOrderCreated, onRequireLogin })
         </div>
         <h1 className="mt-4 text-2xl font-bold text-[#10213a]">Pesanan berhasil dibuat</h1>
         <p className="mt-1 text-sm text-[#475569]">
-          Nomor Pesanan: <strong className="text-[#1555c7]">{createdOrder.order_code}</strong>
+          Nomor Pesanan:{' '}
+          <strong className="text-[#1555c7]">{liveCreatedOrder.order_code}</strong>
         </p>
 
         <div className="mt-5 text-left">
@@ -147,7 +180,7 @@ export default function CheckoutPage({ onBack, onOrderCreated, onRequireLogin })
           {!isWaitingRx && (
             <button
               type="button"
-              onClick={() => onOrderCreated(createdOrder, 'pay')}
+              onClick={() => onOrderCreated(liveCreatedOrder, 'pay')}
               className="flex-1 cursor-pointer rounded-[14px] bg-[#1555c7] py-3 text-sm font-bold text-white hover:bg-[#1044a3]"
             >
               Bayar sekarang
@@ -155,7 +188,7 @@ export default function CheckoutPage({ onBack, onOrderCreated, onRequireLogin })
           )}
           <button
             type="button"
-            onClick={() => onOrderCreated(createdOrder, 'orders')}
+            onClick={() => onOrderCreated(liveCreatedOrder, 'orders')}
             className="flex-1 cursor-pointer rounded-[14px] border border-[#1555c7] bg-white py-3 text-sm font-bold text-[#1555c7] hover:bg-[#edf5ff]"
           >
             Lihat detail pesanan
@@ -187,20 +220,102 @@ export default function CheckoutPage({ onBack, onOrderCreated, onRequireLogin })
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Kolom Kiri: Alamat + Ringkasan Item + Form Resep */}
         <div className="space-y-5 lg:col-span-2">
-          {/* Alamat Pengiriman */}
+          {/* Alamat Pengiriman (pakai alamat tersimpan dari Profil, atau tulis manual) */}
           <section className="rounded-[16px] border border-[#a8b7cc] bg-white p-5">
-            <div className="mb-2 flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-[#1555c7]" />
-              <h2 className="text-base font-bold text-[#1555c7]">Alamat pengiriman</h2>
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <MapPin className="h-4 w-4 text-[#1555c7]" />
+                <h2 className="text-base font-bold text-[#1555c7]">Alamat pengiriman</h2>
+              </div>
+              {userAddresses.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddressPicker((v) => !v)}
+                  className="cursor-pointer text-xs font-semibold text-[#1555c7] hover:underline"
+                >
+                  {showAddressPicker ? 'Tutup' : 'Ubah'}
+                </button>
+              )}
             </div>
-            <textarea
-              rows={3}
-              value={shippingAddress}
-              onChange={(e) => setShippingAddress(e.target.value)}
-              placeholder="Masukkan nama penerima, jalan, kota, provinsi, dan nomor HP..."
-              required
-              className="w-full rounded-[12px] border border-[#a8b7cc] bg-[#f7faff] p-3 text-sm text-[#10213a] outline-none focus:border-[#1555c7] focus:bg-white"
-            />
+
+            {userAddresses.length > 0 && selectedAddressId !== 'manual' && !showAddressPicker ? (
+              (() => {
+                const chosen =
+                  userAddresses.find((a) => a.address_id === selectedAddressId) ||
+                  primaryAddr;
+                return (
+                  <div className="rounded-[12px] border border-[#c9ddf7] bg-[#f7faff] p-3.5">
+                    <p className="text-xs font-bold text-[#1555c7]">
+                      {chosen.label} • {chosen.recipient_name}
+                    </p>
+                    <p className="mt-1 text-xs text-[#475569]">
+                      {chosen.street}, {chosen.city}, {chosen.province} {chosen.postal_code}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#475569]">{chosen.phone}</p>
+                  </div>
+                );
+              })()
+            ) : null}
+
+            {showAddressPicker && userAddresses.length > 0 && (
+              <div className="mb-3 space-y-2">
+                {userAddresses.map((addr) => {
+                  const isPicked = selectedAddressId === addr.address_id;
+                  return (
+                    <button
+                      key={addr.address_id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedAddressId(addr.address_id);
+                        setShippingAddress(formatAddr(addr));
+                        setShowAddressPicker(false);
+                      }}
+                      className={`w-full cursor-pointer rounded-[12px] border p-3 text-left transition ${
+                        isPicked
+                          ? 'border-[#1555c7] bg-[#edf5ff]'
+                          : 'border-[#a8b7cc] bg-white hover:border-[#1555c7]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold text-[#10213a]">
+                          {addr.label} • {addr.recipient_name}
+                        </span>
+                        {addr.is_primary && (
+                          <span className="rounded-full bg-[#e6f4ee] px-2 py-0.5 text-[10px] font-bold text-[#087a42]">
+                            Utama
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-xs text-[#475569]">
+                        {addr.street}, {addr.city}, {addr.province}
+                      </p>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedAddressId('manual');
+                    setShippingAddress('');
+                    setShowAddressPicker(false);
+                  }}
+                  className="w-full cursor-pointer rounded-[12px] border border-dashed border-[#1555c7] p-2.5 text-xs font-semibold text-[#1555c7] hover:bg-[#edf5ff]"
+                >
+                  + Tulis alamat lain secara manual
+                </button>
+              </div>
+            )}
+
+            {(userAddresses.length === 0 || selectedAddressId === 'manual') && (
+              <textarea
+                rows={3}
+                value={shippingAddress}
+                onChange={(e) => setShippingAddress(e.target.value)}
+                placeholder="Masukkan nama penerima, jalan, kota, provinsi, dan nomor HP..."
+                required
+                className="w-full rounded-[12px] border border-[#a8b7cc] bg-[#f7faff] p-3 text-sm text-[#10213a] outline-none focus:border-[#1555c7] focus:bg-white"
+              />
+            )}
           </section>
 
           {/* Ringkasan Item */}
@@ -252,7 +367,11 @@ export default function CheckoutPage({ onBack, onOrderCreated, onRequireLogin })
                     setPatientName(e.target.value);
                     if (imageHash) {
                       setIsDuplicateWarning(
-                        checkDuplicatePrescription(imageHash, e.target.value)
+                        checkDuplicatePrescription(
+                          imageHash,
+                          e.target.value,
+                          rxProductIds
+                        )
                       );
                     }
                   }}

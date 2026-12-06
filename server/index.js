@@ -1,13 +1,32 @@
 // Backend Express buat nyambungin aplikasi ke MySQL
 import cors from 'cors';
 import express from 'express';
+import fs from 'fs';
+import path from 'path';
 import pool from './db.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
+const UPLOAD_DIR = path.join(process.cwd(), 'public', 'uploads', 'resep');
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '15mb' }));
+app.use('/uploads', express.static(path.join(process.cwd(), 'public', 'uploads')));
+
+// Simpan data:image/... base64 ke folder public/uploads/resep agar tidak kena batas max_allowed_packet MySQL (1MB)
+function savePrescriptionFile(imageDataUrl, fallbackName = 'resep.jpg') {
+  if (!imageDataUrl || !imageDataUrl.startsWith('data:image/')) {
+    return imageDataUrl || `/images/resep-demo.svg`;
+  }
+  const match = imageDataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i);
+  if (!match) return '/images/resep-demo.svg';
+  const ext = match[1].toLowerCase() === 'jpeg' ? 'jpg' : match[1].toLowerCase();
+  const fileName = `resep-${Date.now()}-${Math.floor(Math.random() * 1000)}.${ext}`;
+  const fullPath = path.join(UPLOAD_DIR, fileName);
+  fs.writeFileSync(fullPath, Buffer.from(match[2], 'base64'));
+  return `/uploads/resep/${fileName}`;
+}
 
 // Cek apakah MySQL nyala
 app.get('/api/health', async (_req, res) => {
@@ -166,7 +185,9 @@ app.get('/api/orders', async (_req, res) => {
           ? {
               ...rx,
               is_duplicate: Boolean(rx.is_duplicate),
-              file_name: rx.image_path.split('/').pop(),
+              file_name: rx.image_path.startsWith('data:')
+                ? 'resep-dokter.png'
+                : rx.image_path.split('/').pop(),
               image_data_url: rx.image_path,
             }
           : null,
@@ -224,18 +245,40 @@ app.post('/api/orders', async (req, res) => {
     }
 
     if (hasRx && prescription) {
-      // Cek apakah foto resep atau nama pasien pernah dipakai sebelumnya
-      const [dupRows] = await conn.query(
-        `SELECT prescription_id FROM prescriptions
-         WHERE image_hash = ? OR (LOWER(patient_name) = LOWER(?) AND status != 'rejected') LIMIT 1`,
-        [prescription.image_hash, prescription.patient_name]
+      // Deteksi duplikat: foto resep sama persis (image_hash), ATAU nama pasien + tanggal + obat resep sama
+      const rxProductIds = items.map((i) => Number(i.product_id));
+      const [dupByHash] = await conn.query(
+        `SELECT prescription_id FROM prescriptions WHERE image_hash = ? AND status != 'rejected' LIMIT 1`,
+        [prescription.image_hash]
       );
-      const isDuplicate = dupRows.length > 0 ? 1 : 0;
+      let isDuplicate = dupByHash.length > 0 ? 1 : 0;
+
+      if (!isDuplicate && rxProductIds.length > 0) {
+        const placeholders = rxProductIds.map(() => '?').join(',');
+        const [dupByPatientDrugDate] = await conn.query(
+          `SELECT p.prescription_id
+           FROM prescriptions p
+           JOIN orders o ON o.order_id = p.order_id
+           JOIN order_items oi ON oi.order_id = o.order_id
+           WHERE LOWER(p.patient_name) = LOWER(?)
+             AND p.status != 'rejected'
+             AND DATE(o.created_at) = CURDATE()
+             AND oi.product_id IN (${placeholders})
+           LIMIT 1`,
+          [prescription.patient_name, ...rxProductIds]
+        );
+        if (dupByPatientDrugDate.length > 0) isDuplicate = 1;
+      }
+
+      const savedImagePath = savePrescriptionFile(
+        prescription.image_data_url,
+        prescription.file_name
+      );
 
       await conn.query(
         `INSERT INTO prescriptions (order_id, patient_name, image_path, image_hash, is_duplicate, status)
          VALUES (?, ?, ?, ?, ?, 'pending')`,
-        [orderId, prescription.patient_name, prescription.image_data_url || prescription.file_name, prescription.image_hash, isDuplicate]
+        [orderId, prescription.patient_name, savedImagePath, prescription.image_hash, isDuplicate]
       );
     }
 

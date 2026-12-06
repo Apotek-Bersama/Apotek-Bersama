@@ -14,7 +14,7 @@ import SearchPage from './pages/customer/SearchPage';
 
 // Halaman utama buat atur perpindahan menu pelanggan & admin
 function AppShell() {
-  const { addToCart, dbError, syncFromBackend } = useApotek();
+  const { currentUser, addToCart, dbError, syncFromBackend } = useApotek();
 
   const [activePage, setActivePage] = useState('home'); // 'home' | 'search' | 'detail' | 'cart' | 'checkout' | 'payment' | 'orders' | 'profile' | 'auth' | 'admin'
   const [searchQuery, setSearchQuery] = useState('');
@@ -79,11 +79,17 @@ function AppShell() {
   }
 
   function handleQuickAdd(product, qty = 1, event = null) {
+    if (!currentUser) {
+      showToast('Silakan masuk atau daftar akun dulu sebelum memesan.');
+      setActivePage('auth');
+      return false;
+    }
     const res = addToCart(product.product_id, qty);
     if (res.ok) {
       triggerFlyToCart(event, qty);
     }
     showToast(res.message);
+    return res.ok;
   }
 
   if (activePage === 'auth') {
@@ -192,8 +198,8 @@ function AppShell() {
             product={selectedProduct}
             onBack={() => setActivePage('search')}
             onAddToCart={(product, qty, event) => {
-              handleQuickAdd(product, qty, event);
-              setTimeout(() => setActivePage('cart'), 700);
+              const ok = handleQuickAdd(product, qty, event);
+              if (ok) setTimeout(() => setActivePage('cart'), 700);
             }}
           />
         )}
@@ -201,7 +207,14 @@ function AppShell() {
         {activePage === 'cart' && (
           <CartPage
             onBrowseProducts={() => setActivePage('search')}
-            onProceedCheckout={() => setActivePage('checkout')}
+            onProceedCheckout={() => {
+              if (!currentUser) {
+                showToast('Silakan masuk atau daftar akun dulu sebelum checkout.');
+                setActivePage('auth');
+                return;
+              }
+              setActivePage('checkout');
+            }}
           />
         )}
 
