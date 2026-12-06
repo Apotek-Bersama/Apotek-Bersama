@@ -23,6 +23,8 @@ export function ApotekProvider({ children }) {
   const productsRef = useRef(products);
   const ordersRef = useRef(orders);
   const activeTxRef = useRef(new Set());
+  // Peta ID sementara (Date.now) -> order_id asli dari MySQL agar bayar langsung setelah checkout berhasil
+  const tempToRealOrderIdRef = useRef(new Map());
 
   // Ambil data langsung dari server MySQL (wajib terhubung)
   async function syncFromBackend() {
@@ -353,20 +355,27 @@ export function ApotekProvider({ children }) {
     // Hapus item yang sudah di-checkout dari keranjang
     setCartItems((prev) => prev.filter((i) => !i.is_selected));
 
-    if (backendOnline) {
-      fetch('/api/orders', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          user_id: currentUser.user_id,
-          shipping_address: shippingAddress,
-          items: orderItems.map((i) => ({ product_id: i.product_id, quantity: i.quantity })),
-          prescription: hasPrescriptionItem ? newOrder.prescription : null,
-        }),
+    fetch('/api/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        user_id: currentUser.user_id,
+        shipping_address: shippingAddress,
+        items: orderItems.map((i) => ({ product_id: i.product_id, quantity: i.quantity })),
+        prescription: hasPrescriptionItem ? newOrder.prescription : null,
+      }),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.ok && data.order_id) {
+          tempToRealOrderIdRef.current.set(newOrder.order_id, data.order_id);
+        }
+        return syncFromBackend();
       })
-        .then(() => syncFromBackend())
-        .catch(() => {});
-    }
+      .catch(() => {
+        setBackendOnline(false);
+        setDbError(DB_OFFLINE_MSG);
+      });
 
     return { ok: true, order: newOrder };
   }
@@ -376,15 +385,18 @@ export function ApotekProvider({ children }) {
     if (!backendOnline) {
       return { ok: false, message: DB_OFFLINE_MSG };
     }
+    const resolvedOrderId = tempToRealOrderIdRef.current.get(orderId) || orderId;
     // Kunci transaksi biar klik dobel nggak kepotong dua kali
-    const txKey = `pay-${orderId}`;
+    const txKey = `pay-${resolvedOrderId}`;
     if (activeTxRef.current.has(txKey)) {
       return { ok: false, message: 'Pembayaran sedang diproses, mohon tunggu.' };
     }
     activeTxRef.current.add(txKey);
 
     try {
-      const targetOrder = ordersRef.current.find((o) => o.order_id === orderId);
+      const targetOrder = ordersRef.current.find(
+        (o) => o.order_id === resolvedOrderId || o.order_id === orderId
+      );
       if (!targetOrder) return { ok: false, message: 'Pesanan tidak ditemukan.' };
       if (targetOrder.status !== 'waiting_payment') {
         return {
@@ -423,7 +435,7 @@ export function ApotekProvider({ children }) {
       // Simpan data pembayaran dan ubah status ke Diproses
       setOrders((prev) =>
         prev.map((order) =>
-          order.order_id === orderId
+          order.order_id === targetOrder.order_id
             ? {
                 ...order,
                 status: 'processing',
@@ -441,15 +453,16 @@ export function ApotekProvider({ children }) {
         )
       );
 
-      if (backendOnline) {
-        fetch(`/api/orders/${orderId}/pay`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ payment_method: paymentMethod }),
-        })
-          .then(() => syncFromBackend())
-          .catch(() => {});
-      }
+      fetch(`/api/orders/${targetOrder.order_id}/pay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ payment_method: paymentMethod }),
+      })
+        .then(() => syncFromBackend())
+        .catch(() => {
+          setBackendOnline(false);
+          setDbError(DB_OFFLINE_MSG);
+        });
 
       return {
         ok: true,
