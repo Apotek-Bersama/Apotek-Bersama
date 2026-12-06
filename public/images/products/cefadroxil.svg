@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220" fill="none">
+  <rect width="320" height="220" fill="#EDF5FF"/>
+  <ellipse cx="160" cy="184" rx="82" ry="12" fill="#D5E5FA"/>
+  <!-- Botol Cefadroxil -->
+  <rect x="92" y="48" width="52" height="18" rx="5" fill="#1555C7"/>
+  <rect x="82" y="66" width="72" height="110" rx="14" fill="#FFFFFF" stroke="#A8B7CC" stroke-width="3"/>
+  <rect x="82" y="96" width="72" height="46" fill="#E5F2FF"/>
+  <rect x="82" y="96" width="72" height="8" fill="#1555C7"/>
+  <path d="M118 114v16M110 122h16" stroke="#087A42" stroke-width="4" stroke-linecap="round"/>
+  <!-- Strip Kapsul di Samping -->
+  <rect x="170" y="90" width="72" height="86" rx="12" fill="#FFFFFF" stroke="#A8B7CC" stroke-width="2.5"/>
+  <rect x="184" y="106" width="44" height="16" rx="8" fill="#26A657"/>
+  <path d="M206 106h14a8 8 0 0 1 0 16h-14v-16z" fill="#DCEAFF"/>
+  <rect x="184" y="138" width="44" height="16" rx="8" fill="#26A657"/>
+  <path d="M206 138h14a8 8 0 0 1 0 16h-14v-16z" fill="#DCEAFF"/>
+</svg>

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220" fill="none">
+  <rect width="320" height="220" fill="#EDF5FF"/>
+  <ellipse cx="160" cy="186" rx="64" ry="11" fill="#D5E5FA"/>
+  <!-- Botol Antiseptik 100ml -->
+  <rect x="136" y="34" width="48" height="20" rx="5" fill="#1555C7"/>
+  <rect x="142" y="54" width="36" height="12" fill="#DCEAFF"/>
+  <path d="M114 78c0-9 7-16 16-16h60c9 0 16 7 16 16v92c0 10-8 18-18 18h-56c-10 0-18-8-18-18V78z" fill="#FFFFFF" stroke="#A8B7CC" stroke-width="3"/>
+  <rect x="114" y="96" width="92" height="62" fill="#E6F4EE"/>
+  <rect x="114" y="96" width="92" height="10" fill="#26A657"/>
+  <circle cx="160" cy="132" r="16" fill="#26A657"/>
+  <path d="M160 124v16M152 132h16" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220" fill="none">
+  <rect width="320" height="220" fill="#EDF5FF"/>
+  <ellipse cx="160" cy="184" rx="86" ry="12" fill="#D5E5FA"/>
+  <!-- Kotak P3K Plester -->
+  <rect x="76" y="54" width="132" height="120" rx="16" fill="#FFFFFF" stroke="#A8B7CC" stroke-width="3"/>
+  <rect x="76" y="54" width="132" height="28" rx="12" fill="#1555C7"/>
+  <circle cx="142" cy="128" r="24" fill="#E6F4EE"/>
+  <path d="M142 116v24M130 128h24" stroke="#26A657" stroke-width="5" stroke-linecap="round"/>
+  <!-- Plester Luka -->
+  <g transform="rotate(-22 222 130)">
+    <rect x="172" y="116" width="92" height="32" rx="14" fill="#FDE68A" stroke="#D97706" stroke-width="2"/>
+    <rect x="204" y="121" width="28" height="22" rx="4" fill="#FFFBEB"/>
+  </g>
+</svg>

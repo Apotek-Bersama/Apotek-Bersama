@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 220" fill="none">
+  <rect width="320" height="220" fill="#EDF5FF"/>
+  <ellipse cx="160" cy="184" rx="84" ry="12" fill="#D5E5FA"/>
+  <!-- Blister Pack Antibiotik -->
+  <rect x="78" y="42" width="164" height="134" rx="16" fill="#FFFFFF" stroke="#A8B7CC" stroke-width="3"/>
+  <rect x="90" y="54" width="140" height="110" rx="10" fill="#F4F8FF"/>
+  <!-- 6 Kapsul Amoxicillin -->
+  <g>
+    <rect x="104" y="68" width="46" height="20" rx="10" fill="#1555C7"/>
+    <path d="M127 68h13a10 10 0 0 1 0 20h-13V68z" fill="#F59E0B"/>
+    <rect x="170" y="68" width="46" height="20" rx="10" fill="#1555C7"/>
+    <path d="M193 68h13a10 10 0 0 1 0 20h-13V68z" fill="#F59E0B"/>
+    <rect x="104" y="100" width="46" height="20" rx="10" fill="#1555C7"/>
+    <path d="M127 100h13a10 10 0 0 1 0 20h-13v-20z" fill="#F59E0B"/>
+    <rect x="170" y="100" width="46" height="20" rx="10" fill="#1555C7"/>
+    <path d="M193 100h13a10 10 0 0 1 0 20h-13v-20z" fill="#F59E0B"/>
+    <rect x="104" y="132" width="46" height="20" rx="10" fill="#1555C7"/>
+    <path d="M127 132h13a10 10 0 0 1 0 20h-13v-20z" fill="#F59E0B"/>
+    <rect x="170" y="132" width="46" height="20" rx="10" fill="#1555C7"/>
+    <path d="M193 132h13a10 10 0 0 1 0 20h-13v-20z" fill="#F59E0B"/>
+  </g>
+</svg>
