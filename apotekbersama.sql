@@ -164,8 +164,8 @@ CREATE TABLE `payments` (
 -- ============================================================================
 
 INSERT INTO `users` (`user_id`, `name`, `email`, `phone`, `password_hash`, `role`) VALUES
-(1, 'Justin David', 'justin@email.com', '+62 812-3456-7890', '$2y$10$demoHashPelanggan123Placeholder', 'customer'),
-(2, 'Apt. Aurel Arrazaq', 'admin@apotekbersama.id', '+62 811-9988-7766', '$2y$10$demoHashAdmin123Placeholder', 'admin');
+(1, 'Justin David', 'justin@email.com', '+62 812-3456-7890', '$2b$10$98QXAh1qFLioC3exL8PPj.kgYONv1yteODKBtbWOy1rgFJTSkuCbS', 'customer'),
+(2, 'Apt. Aurel Arrazaq', 'admin@apotekbersama.id', '+62 811-9988-7766', '$2b$10$Vxcnb027LnVmPJ0a.r6dQOj9dn4vH/gvXsYGUTsPcFOdrAtjsFJ5W', 'admin');
 
 INSERT INTO `products` (`product_id`, `name`, `category`, `description`, `price`, `stock`, `is_prescription_required`, `image_url`) VALUES
 (1, 'Vitamin C 500 mg', 'Vitamin', 'Suplemen vitamin C harian untuk membantu menjaga daya tahan tubuh.', 18000.00, 24, 0, '/images/products/vitamin-c.jpg'),

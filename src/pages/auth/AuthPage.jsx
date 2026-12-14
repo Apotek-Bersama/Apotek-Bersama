@@ -30,10 +30,10 @@ export default function AuthPage({ onSuccess, onOpenLegal }) {
   const [otpDigits, setOtpDigits] = useState(['1', '2', '3', '4', '5', '6']);
   const [forgotInput, setForgotInput] = useState('');
 
-  function handleLoginSubmit(e) {
+  async function handleLoginSubmit(e) {
     e.preventDefault();
     setError('');
-    const result = loginUser(identifier, password);
+    const result = await loginUser(identifier, password);
     if (!result.ok) {
       setError(result.message);
       return;
@@ -41,14 +41,17 @@ export default function AuthPage({ onSuccess, onOpenLegal }) {
     onSuccess(result.user);
   }
 
-  function handleDemoLogin(email, pass) {
-    const result = loginUser(email, pass);
-    if (result.ok) {
-      onSuccess(result.user);
+  async function handleDemoLogin(email, pass) {
+    setError('');
+    const result = await loginUser(email, pass);
+    if (!result.ok) {
+      setError(result.message);
+      return;
     }
+    onSuccess(result.user);
   }
 
-  function handleRegisterSubmit(e) {
+  async function handleRegisterSubmit(e) {
     e.preventDefault();
     setError('');
     if (!regName.trim() || !regEmail.trim() || !regPhone.trim() || !regPassword) {
@@ -68,7 +71,7 @@ export default function AuthPage({ onSuccess, onOpenLegal }) {
       return;
     }
 
-    const result = registerCustomer({
+    const result = await registerCustomer({
       name: regName,
       email: regEmail,
       phone: regPhone,

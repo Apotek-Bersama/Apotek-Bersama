@@ -140,9 +140,9 @@ function AppShell() {
         </div>
       ))}
 
-      {/* Pesan notifikasi singkat di pojok kanan */}
+      {/* Pesan notifikasi singkat di pojok kanan bawah agar tidak menutupi tombol atas */}
       {toastMessage && (
-        <div className="fixed right-4 top-20 z-40 rounded-[12px] bg-[#10213a] px-4 py-2.5 text-xs font-semibold text-white shadow-lg">
+        <div className="fixed bottom-5 right-5 z-40 rounded-[12px] bg-[#10213a] px-4 py-2.5 text-xs font-semibold text-white shadow-lg">
           {toastMessage}
         </div>
       )}

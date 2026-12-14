@@ -23,8 +23,27 @@ export function ApotekProvider({ children }) {
   const productsRef = useRef(products);
   const ordersRef = useRef(orders);
   const activeTxRef = useRef(new Set());
+  const authTokenRef = useRef(
+    typeof window !== 'undefined' ? window.sessionStorage.getItem('apotek_token') || '' : ''
+  );
   // Peta ID sementara (Date.now) -> order_id asli dari MySQL agar bayar langsung setelah checkout berhasil
   const tempToRealOrderIdRef = useRef(new Map());
+
+  function setAuthToken(token) {
+    authTokenRef.current = token || '';
+    if (typeof window !== 'undefined') {
+      if (token) window.sessionStorage.setItem('apotek_token', token);
+      else window.sessionStorage.removeItem('apotek_token');
+    }
+  }
+
+  function authFetch(url, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (authTokenRef.current) {
+      headers.Authorization = `Bearer ${authTokenRef.current}`;
+    }
+    return fetch(url, { ...options, headers });
+  }
 
   // Ambil data langsung dari server MySQL (wajib terhubung)
   async function syncFromBackend() {
@@ -37,11 +56,22 @@ export function ApotekProvider({ children }) {
       }
 
       const [prodRes, ordRes] = await Promise.all([
-        fetch('/api/products'),
-        fetch('/api/orders'),
+        authFetch('/api/products'),
+        authFetch('/api/orders'),
       ]);
       const prodData = await prodRes.json();
       const ordData = await ordRes.json();
+
+      if (authTokenRef.current) {
+        const meRes = await authFetch('/api/auth/me');
+        if (meRes.ok) {
+          const meData = await meRes.json();
+          if (meData.ok && meData.user) setCurrentUser(meData.user);
+        } else if (meRes.status === 401) {
+          setAuthToken('');
+          setCurrentUser(null);
+        }
+      }
 
       if (prodData.ok && Array.isArray(prodData.products)) {
         setProducts(prodData.products);
@@ -71,103 +101,66 @@ export function ApotekProvider({ children }) {
     ordersRef.current = orders;
   }, [orders]);
 
-  // Daftar akun baru langsung ke MySQL
-  function registerCustomer({ name, email, phone, password }) {
+  // Daftar akun baru langsung ke MySQL (kata sandi di-hash bcrypt di server)
+  async function registerCustomer({ name, email, phone, password }) {
     if (!backendOnline) {
       return { ok: false, message: DB_OFFLINE_MSG };
     }
-    const exists = users.some(
-      (u) => u.email.toLowerCase() === email.trim().toLowerCase()
-    );
-    if (exists) {
-      return { ok: false, message: 'Email sudah terdaftar. Silakan gunakan email lain.' };
-    }
-    const newUser = {
-      user_id: Date.now(),
-      name: name.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
-      password_hash: password,
-      role: 'customer',
-      created_at: new Date().toISOString(),
-    };
-    setUsers((prev) => [...prev, newUser]);
-    setCurrentUser(newUser);
-    fetch('/api/auth/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, email, phone, password }),
-    })
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.ok && data.user) setCurrentUser(data.user);
-      })
-      .catch(() => {
-        setBackendOnline(false);
-        setDbError(DB_OFFLINE_MSG);
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, phone, password }),
       });
-    return { ok: true, user: newUser };
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        return { ok: false, message: data.message || 'Gagal mendaftar.' };
+      }
+      setAuthToken(data.token);
+      setUsers((prev) => [...prev, data.user]);
+      setCurrentUser(data.user);
+      syncFromBackend();
+      return { ok: true, user: data.user };
+    } catch {
+      setBackendOnline(false);
+      setDbError(DB_OFFLINE_MSG);
+      return { ok: false, message: DB_OFFLINE_MSG };
+    }
   }
 
-  // Login & logout (terhubung ke tabel users MySQL)
-  function loginUser(identifier, password) {
+  // Login pelanggan atau admin lewat verifikasi bcrypt di server MySQL
+  async function loginUser(identifier, password) {
     if (!backendOnline) {
       return { ok: false, message: DB_OFFLINE_MSG };
     }
-    const cleanId = identifier.trim().toLowerCase();
-    const isCustomerDemo =
-      (cleanId === 'justin@email.com' || cleanId === '+62 812-3456-7890') &&
-      password === 'pelanggan123';
-    const isAdminDemo =
-      (cleanId === 'admin@apotekbersama.id' || cleanId === '+62 811-9988-7766') &&
-      password === 'admin123';
-
-    let found = users.find(
-      (u) =>
-        (u.email.toLowerCase() === cleanId || u.phone === identifier.trim()) &&
-        u.password_hash === password
-    );
-
-    if (!found && isCustomerDemo) {
-      found = {
-        user_id: 1,
-        name: 'Justin David',
-        email: 'justin@email.com',
-        phone: '+62 812-3456-7890',
-        role: 'customer',
-      };
-    } else if (!found && isAdminDemo) {
-      found = {
-        user_id: 2,
-        name: 'Apt. Aurel Arrazaq',
-        email: 'admin@apotekbersama.id',
-        phone: '+62 811-9988-7766',
-        role: 'admin',
-      };
+    if (!identifier?.trim() || !password) {
+      return { ok: false, message: 'Email/HP dan kata sandi wajib diisi.' };
     }
-
-    if (!found) {
-      return { ok: false, message: 'Email atau kata sandi yang Anda masukkan salah.' };
-    }
-    setCurrentUser(found);
-    fetch('/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier, password }),
-    })
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.ok && data.user) setCurrentUser(data.user);
-      })
-      .catch(() => {
-        setBackendOnline(false);
-        setDbError(DB_OFFLINE_MSG);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier, password }),
       });
-    return { ok: true, user: found };
+      const data = await res.json();
+      if (!res.ok || !data.ok || !data.user) {
+        return { ok: false, message: data.message || 'Email atau kata sandi yang Anda masukkan salah.' };
+      }
+      setAuthToken(data.token);
+      setCurrentUser(data.user);
+      syncFromBackend();
+      return { ok: true, user: data.user };
+    } catch {
+      setBackendOnline(false);
+      setDbError(DB_OFFLINE_MSG);
+      return { ok: false, message: DB_OFFLINE_MSG };
+    }
   }
 
   function logoutUser() {
+    setAuthToken('');
     setCurrentUser(null);
+    setOrders([]);
   }
 
   // Tambah & atur isi keranjang
@@ -369,7 +362,7 @@ export function ApotekProvider({ children }) {
     // Hapus item yang sudah di-checkout dari keranjang
     setCartItems((prev) => prev.filter((i) => !i.is_selected));
 
-    fetch('/api/orders', {
+    authFetch('/api/orders', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -398,8 +391,31 @@ export function ApotekProvider({ children }) {
     return { ok: true, order: newOrder };
   }
 
+  // Minta token Midtrans Sandbox (otomatis resolve ID order asli kalau baru checkout)
+  async function createMidtransSandboxToken(orderId, paymentChannel) {
+    if (!backendOnline) {
+      return { ok: false, message: DB_OFFLINE_MSG };
+    }
+    let resolvedOrderId = tempToRealOrderIdRef.current.get(orderId) || orderId;
+    // Tunggu sebentar kalau order baru saja dibuat dan request POST /api/orders masih jalan
+    for (let i = 0; i < 15 && resolvedOrderId > 1_000_000_000_000; i += 1) {
+      await new Promise((r) => setTimeout(r, 150));
+      resolvedOrderId = tempToRealOrderIdRef.current.get(orderId) || orderId;
+    }
+    try {
+      const res = await authFetch('/api/payments/midtrans/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ order_id: resolvedOrderId, payment_channel: paymentChannel }),
+      });
+      return await res.json();
+    } catch {
+      return { ok: false, message: DB_OFFLINE_MSG };
+    }
+  }
+
   // Konfirmasi bayar dan potong stok obat
-  function confirmPayment(orderId, paymentMethod) {
+  async function confirmPayment(orderId, paymentMethod, providerReference = '') {
     if (!backendOnline) {
       return { ok: false, message: DB_OFFLINE_MSG };
     }
@@ -436,7 +452,27 @@ export function ApotekProvider({ children }) {
         }
       }
 
-      // Kurangi stok fisik (pastikan nggak minus)
+      const ref =
+        (providerReference && String(providerReference).trim()) ||
+        `${paymentMethod.toUpperCase().replace(/\s+/g, '')}-${Date.now().toString().slice(-6)}`;
+
+      const payRes = await authFetch(`/api/orders/${targetOrder.order_id}/pay`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          payment_method: paymentMethod,
+          provider_reference: ref,
+        }),
+      });
+      const payData = await payRes.json();
+      if (!payRes.ok || !payData.ok) {
+        return {
+          ok: false,
+          message: payData.message || 'Gagal mengonfirmasi pembayaran.',
+        };
+      }
+
+      // Kurangi stok fisik & simpan status pembayaran setelah server berhasil commit
       if (!targetOrder.stock_deducted) {
         setProducts((prev) =>
           prev.map((product) => {
@@ -450,7 +486,6 @@ export function ApotekProvider({ children }) {
         );
       }
 
-      // Simpan data pembayaran dan ubah status ke Diproses
       setOrders((prev) =>
         prev.map((order) =>
           order.order_id === targetOrder.order_id
@@ -463,7 +498,7 @@ export function ApotekProvider({ children }) {
                   amount: order.total,
                   payment_method: paymentMethod,
                   status: 'paid',
-                  provider_reference: `${paymentMethod.toUpperCase().replace(/\s+/g, '')}-${Date.now().toString().slice(-6)}`,
+                  provider_reference: ref,
                   paid_at: new Date().toISOString(),
                 },
               }
@@ -471,21 +506,15 @@ export function ApotekProvider({ children }) {
         )
       );
 
-      fetch(`/api/orders/${targetOrder.order_id}/pay`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ payment_method: paymentMethod }),
-      })
-        .then(() => syncFromBackend())
-        .catch(() => {
-          setBackendOnline(false);
-          setDbError(DB_OFFLINE_MSG);
-        });
-
+      syncFromBackend();
       return {
         ok: true,
         message: 'Pembayaran berhasil dikonfirmasi. Pesanan sedang diproses.',
       };
+    } catch {
+      setBackendOnline(false);
+      setDbError(DB_OFFLINE_MSG);
+      return { ok: false, message: DB_OFFLINE_MSG };
     } finally {
       setTimeout(() => activeTxRef.current.delete(txKey), 500);
     }
@@ -518,7 +547,7 @@ export function ApotekProvider({ children }) {
       })
     );
     if (backendOnline) {
-      fetch(`/api/orders/${orderId}/verify-prescription`, {
+      authFetch(`/api/orders/${orderId}/verify-prescription`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -584,7 +613,7 @@ export function ApotekProvider({ children }) {
       )
     );
     if (backendOnline) {
-      fetch(`/api/orders/${orderId}/status`, {
+      authFetch(`/api/orders/${orderId}/status`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: nextStatus }),
@@ -612,7 +641,7 @@ export function ApotekProvider({ children }) {
             : p
         )
       );
-      fetch(`/api/products/${productInput.product_id}`, {
+      authFetch(`/api/products/${productInput.product_id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...productInput, price, stock }),
@@ -631,7 +660,7 @@ export function ApotekProvider({ children }) {
       created_at: new Date().toISOString(),
     };
     setProducts((prev) => [newProduct, ...prev]);
-    fetch('/api/products', {
+    authFetch('/api/products', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...productInput, price, stock }),
@@ -650,7 +679,7 @@ export function ApotekProvider({ children }) {
       return;
     }
     setProducts((prev) => prev.filter((p) => p.product_id !== productId));
-    fetch(`/api/products/${productId}`, { method: 'DELETE' }).catch(() => {
+    authFetch(`/api/products/${productId}`, { method: 'DELETE' }).catch(() => {
       setBackendOnline(false);
       setDbError(DB_OFFLINE_MSG);
     });
@@ -719,6 +748,7 @@ export function ApotekProvider({ children }) {
         removeCartItem,
         checkDuplicatePrescription,
         createOrder,
+        createMidtransSandboxToken,
         confirmPayment,
         verifyPrescription,
         updateOrderStatus,
